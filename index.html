@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>動く！単位円シミュレーター</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- KaTeX for math rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+    <style>
+        /* スクロールや不要なタッチアクションを防ぐ */
+        .touch-none {
+            touch-action: none;
+        }
+        /* セレクト防止 */
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen p-4 md:p-8 no-select">
+    <div class="max-w-6xl mx-auto">
+        
+        <!-- ヘッダー -->
+        <header class="mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
+                </svg>
+                動く！単位円シミュレーター
+            </h1>
+            <p class="text-gray-600 mt-2">
+                円上のオレンジ色の点をドラッグして、角度 $\theta$ を変えてみましょう。<br>
+                有名な角度（30°, 45°, 60°など）付近でピタッと止まり、$\frac{\sqrt{3}}{2}$ などの厳密な値が表示されます。
+            </p>
+        </header>
+
+        <div class="flex flex-col lg:flex-row gap-6">
+            
+            <!-- 左パネル: 値の表示と単位円 -->
+            <div class="w-full lg:w-1/2 flex flex-col gap-4">
+                
+                <!-- 値表示カード -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-wrap sm:flex-nowrap justify-around items-center gap-4">
+                    <div class="text-center bg-gray-50 p-2 rounded-lg flex-1 min-w-[80px]">
+                        <div class="text-gray-500 text-xs font-bold mb-1">角度 $\theta$</div>
+                        <div id="val-theta" class="text-xl font-mono font-bold text-gray-800">45°</div>
+                        <div id="val-rad" class="text-xs text-gray-400 font-mono mt-1">0.79 rad</div>
+                        <div id="val-rad-exact" class="text-sm text-gray-700 h-6 mt-1 flex items-center justify-center font-bold"></div>
+                    </div>
+                    <div class="text-center p-2 rounded-lg flex-1 min-w-[80px] border-b-4 border-red-400 bg-red-50/30">
+                        <div class="text-red-500 text-xs font-bold mb-1">$\sin \theta$</div>
+                        <div id="val-sin" class="text-lg font-mono font-bold text-red-600">+0.707</div>
+                        <div id="val-sin-exact" class="text-sm text-red-700 h-6 mt-1 flex items-center justify-center font-bold"></div>
+                    </div>
+                    <div class="text-center p-2 rounded-lg flex-1 min-w-[80px] border-b-4 border-blue-400 bg-blue-50/30">
+                        <div class="text-blue-500 text-xs font-bold mb-1">$\cos \theta$</div>
+                        <div id="val-cos" class="text-lg font-mono font-bold text-blue-600">+0.707</div>
+                        <div id="val-cos-exact" class="text-sm text-blue-700 h-6 mt-1 flex items-center justify-center font-bold"></div>
+                    </div>
+                    <div class="text-center p-2 rounded-lg flex-1 min-w-[80px] border-b-4 border-emerald-400 bg-emerald-50/30">
+                        <div class="text-emerald-500 text-xs font-bold mb-1">$\tan \theta$</div>
+                        <div id="val-tan" class="text-lg font-mono font-bold text-emerald-600">+1.000</div>
+                        <div id="val-tan-exact" class="text-sm text-emerald-700 h-6 mt-1 flex items-center justify-center font-bold"></div>
+                    </div>
+                </div>
+
+                <!-- 単位円キャンバス -->
+                <div id="unit-container" class="bg-white rounded-xl shadow-sm border border-gray-200 relative w-full aspect-square cursor-pointer touch-none overflow-hidden group">
+                    <canvas id="unitCanvas" class="absolute inset-0 w-full h-full z-10"></canvas>
+                    <div class="absolute top-3 left-3 z-0 text-sm text-gray-400 opacity-50 font-bold group-hover:opacity-100 transition-opacity">
+                        ここをドラッグ
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右パネル: 象限サマリーとグラフ -->
+            <div class="w-full lg:w-1/2 flex flex-col gap-4">
+                
+                <!-- 象限・符号サマリー -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+                    <h3 class="text-sm font-bold text-gray-600 mb-3 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        三角関数の符号変化
+                    </h3>
+                    <div class="flex justify-between text-center gap-2">
+                        <div id="quad-1" class="flex-1 p-2 rounded-lg transition-colors duration-300">
+                            <div class="font-bold text-gray-800 text-sm">第1象限</div>
+                            <div class="text-[10px] text-gray-500">0° ~ 90°</div>
+                            <div class="mt-2 flex flex-col gap-1 text-xs font-bold">
+                                <span class="text-red-500 bg-red-50 rounded">sin +</span>
+                                <span class="text-blue-500 bg-blue-50 rounded">cos +</span>
+                                <span class="text-emerald-500 bg-emerald-50 rounded">tan +</span>
+                            </div>
+                        </div>
+                        <div id="quad-2" class="flex-1 p-2 rounded-lg transition-colors duration-300">
+                            <div class="font-bold text-gray-800 text-sm">第2象限</div>
+                            <div class="text-[10px] text-gray-500">90° ~ 180°</div>
+                            <div class="mt-2 flex flex-col gap-1 text-xs font-bold">
+                                <span class="text-red-500 bg-red-50 rounded">sin +</span>
+                                <span class="text-gray-400 bg-gray-50 rounded">cos -</span>
+                                <span class="text-gray-400 bg-gray-50 rounded">tan -</span>
+                            </div>
+                        </div>
+                        <div id="quad-3" class="flex-1 p-2 rounded-lg transition-colors duration-300">
+                            <div class="font-bold text-gray-800 text-sm">第3象限</div>
+                            <div class="text-[10px] text-gray-500">180° ~ 270°</div>
+                            <div class="mt-2 flex flex-col gap-1 text-xs font-bold">
+                                <span class="text-gray-400 bg-gray-50 rounded">sin -</span>
+                                <span class="text-gray-400 bg-gray-50 rounded">cos -</span>
+                                <span class="text-emerald-500 bg-emerald-50 rounded">tan +</span>
+                            </div>
+                        </div>
+                        <div id="quad-4" class="flex-1 p-2 rounded-lg transition-colors duration-300">
+                            <div class="font-bold text-gray-800 text-sm">第4象限</div>
+                            <div class="text-[10px] text-gray-500">270° ~ 360°</div>
+                            <div class="mt-2 flex flex-col gap-1 text-xs font-bold">
+                                <span class="text-gray-400 bg-gray-50 rounded">sin -</span>
+                                <span class="text-blue-500 bg-blue-50 rounded">cos +</span>
+                                <span class="text-gray-400 bg-gray-50 rounded">tan -</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 相互関係（ピタゴラスの定理）パネル -->
+                <div class="bg-indigo-50 p-4 rounded-xl shadow-sm border border-indigo-100">
+                    <h3 class="text-sm font-bold text-indigo-800 mb-2 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                        </svg>
+                        学びのポイント：三角関数の相互関係
+                    </h3>
+                    <p class="text-xs text-indigo-600 mb-2">単位円上の点の座標は $(\cos\theta, \sin\theta)$ です。三平方の定理より、常に以下の関係が成り立ちます。</p>
+                    <div class="text-center font-mono text-xs sm:text-sm text-indigo-900 bg-white p-3 rounded border border-indigo-200">
+                        <div class="mb-1 text-base">$\sin^2 \theta + \cos^2 \theta = 1$</div>
+                        <div id="pythagoras-calc" class="font-bold text-indigo-600 mt-2">
+                            <!-- JSで更新 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- グラフキャンバス -->
+                <div id="graph-container" class="bg-white rounded-xl shadow-sm border border-gray-200 relative w-full flex-grow min-h-[300px] cursor-pointer touch-none group">
+                    <canvas id="graphCanvas" class="absolute inset-0 w-full h-full z-10"></canvas>
+                    <div class="absolute top-3 right-3 z-0 text-sm text-gray-400 opacity-50 font-bold group-hover:opacity-100 transition-opacity">
+                        グラフもドラッグ可能
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 有名角の一覧表セクション -->
+        <div class="mt-8 bg-white p-6 rounded-xl shadow-sm border border-gray-200 mb-8">
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-l-4 border-indigo-500 pl-3">有名な角度の三角関数一覧表 ($0^\circ \sim 360^\circ$)</h2>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-center border-collapse text-sm sm:text-base">
+                    <thead>
+                        <tr class="bg-gray-100 text-gray-700">
+                            <th class="p-2 sm:p-3 border border-gray-200 font-bold whitespace-nowrap">度数法 ($\circ$)</th>
+                            <th class="p-2 sm:p-3 border border-gray-200 font-bold whitespace-nowrap">弧度法 (rad)</th>
+                            <th class="p-2 sm:p-3 border border-gray-200 font-bold text-red-600 whitespace-nowrap">$\sin \theta$</th>
+                            <th class="p-2 sm:p-3 border border-gray-200 font-bold text-blue-600 whitespace-nowrap">$\cos \theta$</th>
+                            <th class="p-2 sm:p-3 border border-gray-200 font-bold text-emerald-600 whitespace-nowrap">$\tan \theta$</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-gray-800">
+                        <tr class="hover:bg-gray-50"><td class="p-2 border border-gray-200 font-bold">0°</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200">$1$</td><td class="p-2 border border-gray-200">$0$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">30°</td><td class="p-2 border border-gray-200">$\frac{\pi}{6}$</td><td class="p-2 border border-gray-200">$\frac{1}{2}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$\frac{1}{\sqrt{3}}$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">45°</td><td class="p-2 border border-gray-200">$\frac{\pi}{4}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$1$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">60°</td><td class="p-2 border border-gray-200">$\frac{\pi}{3}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$\frac{1}{2}$</td><td class="p-2 border border-gray-200">$\sqrt{3}$</td></tr>
+                        <tr class="hover:bg-gray-50"><td class="p-2 border border-gray-200 font-bold">90°</td><td class="p-2 border border-gray-200">$\frac{\pi}{2}$</td><td class="p-2 border border-gray-200">$1$</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200 text-gray-400">なし</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">120°</td><td class="p-2 border border-gray-200">$\frac{2\pi}{3}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{1}{2}$</td><td class="p-2 border border-gray-200">$-\sqrt{3}$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">135°</td><td class="p-2 border border-gray-200">$\frac{3\pi}{4}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$-1$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">150°</td><td class="p-2 border border-gray-200">$\frac{5\pi}{6}$</td><td class="p-2 border border-gray-200">$\frac{1}{2}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{1}{\sqrt{3}}$</td></tr>
+                        <tr class="hover:bg-gray-50"><td class="p-2 border border-gray-200 font-bold">180°</td><td class="p-2 border border-gray-200">$\pi$</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200">$-1$</td><td class="p-2 border border-gray-200">$0$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">210°</td><td class="p-2 border border-gray-200">$\frac{7\pi}{6}$</td><td class="p-2 border border-gray-200">$-\frac{1}{2}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$\frac{1}{\sqrt{3}}$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">225°</td><td class="p-2 border border-gray-200">$\frac{5\pi}{4}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$1$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">240°</td><td class="p-2 border border-gray-200">$\frac{4\pi}{3}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{1}{2}$</td><td class="p-2 border border-gray-200">$\sqrt{3}$</td></tr>
+                        <tr class="hover:bg-gray-50"><td class="p-2 border border-gray-200 font-bold">270°</td><td class="p-2 border border-gray-200">$\frac{3\pi}{2}$</td><td class="p-2 border border-gray-200">$-1$</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200 text-gray-400">なし</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">300°</td><td class="p-2 border border-gray-200">$\frac{5\pi}{3}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$\frac{1}{2}$</td><td class="p-2 border border-gray-200">$-\sqrt{3}$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">315°</td><td class="p-2 border border-gray-200">$\frac{7\pi}{4}$</td><td class="p-2 border border-gray-200">$-\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{2}}{2}$</td><td class="p-2 border border-gray-200">$-1$</td></tr>
+                        <tr class="hover:bg-gray-50 bg-gray-50/40"><td class="p-2 border border-gray-200 font-bold">330°</td><td class="p-2 border border-gray-200">$\frac{11\pi}{6}$</td><td class="p-2 border border-gray-200">$-\frac{1}{2}$</td><td class="p-2 border border-gray-200">$\frac{\sqrt{3}}{2}$</td><td class="p-2 border border-gray-200">$-\frac{1}{\sqrt{3}}$</td></tr>
+                        <tr class="hover:bg-gray-50"><td class="p-2 border border-gray-200 font-bold">360°</td><td class="p-2 border border-gray-200">$2\pi$</td><td class="p-2 border border-gray-200">$0$</td><td class="p-2 border border-gray-200">$1$</td><td class="p-2 border border-gray-200">$0$</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-6 bg-yellow-50 p-4 sm:p-5 rounded-lg border border-yellow-200 text-sm sm:text-base text-gray-800">
+                <h3 class="font-bold flex items-center gap-2 mb-3 text-yellow-800">
+                    💡 覚え方のポイント
+                </h3>
+                <ul class="list-disc pl-5 space-y-2">
+                    <li>$\sin$ と $\cos$ の分母はすべて $2$ です（$0, 1$ は $\frac{\sqrt{0}}{2}, \frac{\sqrt{4}}{2}$ と考えられます）。</li>
+                    <li>第1象限 ($0^\circ \sim 90^\circ$) の値だけ覚えれば、残りは符号（プラス・マイナス）の変化だけで導き出せます。符号の変化は上のシミュレーターで確認してみましょう！</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // DOM要素の取得
+        const unitCanvas = document.getElementById('unitCanvas');
+        const unitCtx = unitCanvas.getContext('2d');
+        const graphCanvas = document.getElementById('graphCanvas');
+        const graphCtx = graphCanvas.getContext('2d');
+
+        // 状態変数
+        let angle = Math.PI / 4; // 初期角度 (45度)
+        let isDraggingUnit = false;
+        let isDraggingGraph = false;
+        let currentSpecialAngle = null;
+
+        const SNAP_THRESHOLD = 5 * Math.PI / 180; // スナップする閾値 (5度)
+
+        // 有名角のデータ (厳密値のKaTeX文字列を含む)
+        const SPECIAL_ANGLES = [
+            { deg: 0,   rad: 0,                 radStr: "0",             sin: "0", cos: "1", tan: "0" },
+            { deg: 30,  rad: Math.PI / 6,       radStr: "\\frac{\\pi}{6}", sin: "\\frac{1}{2}", cos: "\\frac{\\sqrt{3}}{2}", tan: "\\frac{1}{\\sqrt{3}}" },
+            { deg: 45,  rad: Math.PI / 4,       radStr: "\\frac{\\pi}{4}", sin: "\\frac{\\sqrt{2}}{2}", cos: "\\frac{\\sqrt{2}}{2}", tan: "1" },
+            { deg: 60,  rad: Math.PI / 3,       radStr: "\\frac{\\pi}{3}", sin: "\\frac{\\sqrt{3}}{2}", cos: "\\frac{1}{2}", tan: "\\sqrt{3}" },
+            { deg: 90,  rad: Math.PI / 2,       radStr: "\\frac{\\pi}{2}", sin: "1", cos: "0", tan: "\\text{なし}" },
+            { deg: 120, rad: 2 * Math.PI / 3,   radStr: "\\frac{2\\pi}{3}", sin: "\\frac{\\sqrt{3}}{2}", cos: "-\\frac{1}{2}", tan: "-\\sqrt{3}" },
+            { deg: 135, rad: 3 * Math.PI / 4,   radStr: "\\frac{3\\pi}{4}", sin: "\\frac{\\sqrt{2}}{2}", cos: "-\\frac{\\sqrt{2}}{2}", tan: "-1" },
+            { deg: 150, rad: 5 * Math.PI / 6,   radStr: "\\frac{5\\pi}{6}", sin: "\\frac{1}{2}", cos: "-\\frac{\\sqrt{3}}{2}", tan: "-\\frac{1}{\\sqrt{3}}" },
+            { deg: 180, rad: Math.PI,           radStr: "\\pi",            sin: "0", cos: "-1", tan: "0" },
+            { deg: 210, rad: 7 * Math.PI / 6,   radStr: "\\frac{7\\pi}{6}", sin: "-\\frac{1}{2}", cos: "-\\frac{\\sqrt{3}}{2}", tan: "\\frac{1}{\\sqrt{3}}" },
+            { deg: 225, rad: 5 * Math.PI / 4,   radStr: "\\frac{5\\pi}{4}", sin: "-\\frac{\\sqrt{2}}{2}", cos: "-\\frac{\\sqrt{2}}{2}", tan: "1" },
+            { deg: 240, rad: 4 * Math.PI / 3,   radStr: "\\frac{4\\pi}{3}", sin: "-\\frac{\\sqrt{3}}{2}", cos: "-\\frac{1}{2}", tan: "\\sqrt{3}" },
+            { deg: 270, rad: 3 * Math.PI / 2,   radStr: "\\frac{3\\pi}{2}", sin: "-1", cos: "0", tan: "\\text{なし}" },
+            { deg: 300, rad: 5 * Math.PI / 3,   radStr: "\\frac{5\\pi}{3}", sin: "-\\frac{\\sqrt{3}}{2}", cos: "\\frac{1}{2}", tan: "-\\sqrt{3}" },
+            { deg: 315, rad: 7 * Math.PI / 4,   radStr: "\\frac{7\\pi}{4}", sin: "-\\frac{\\sqrt{2}}{2}", cos: "\\frac{\\sqrt{2}}{2}", tan: "-1" },
+            { deg: 330, rad: 11 * Math.PI / 6,  radStr: "\\frac{11\\pi}{6}", sin: "-\\frac{1}{2}", cos: "\\frac{\\sqrt{3}}{2}", tan: "-\\frac{1}{\\sqrt{3}}" },
+            { deg: 360, rad: 2 * Math.PI,       radStr: "2\\pi",           sin: "0", cos: "1", tan: "0" }
+        ];
+
+        // 角度を有名角にスナップする関数
+        function snapAngle(rawAngle) {
+            let closest = null;
+            let minDiff = Infinity;
+            for (let sa of SPECIAL_ANGLES) {
+                let diff = Math.abs(rawAngle - sa.rad);
+                if (diff > Math.PI) diff = 2 * Math.PI - diff; // 0度と360度の境界を考慮
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closest = sa;
+                }
+            }
+            if (minDiff <= SNAP_THRESHOLD) {
+                currentSpecialAngle = closest;
+                return closest.rad;
+            } else {
+                currentSpecialAngle = null;
+                return rawAngle;
+            }
+        }
+
+        // テーマカラー定義
+        const COLORS = {
+            sin: '#ef4444',     // red-500
+            cos: '#3b82f6',     // blue-500
+            tan: '#10b981',     // emerald-500
+            point: '#f59e0b',   // amber-500
+            axis: '#d1d5db',    // gray-300
+            circle: '#e5e7eb',  // gray-200
+            text: '#6b7280',    // gray-500
+            guide: '#e5e7eb',   // gray-200
+            fillAngle: 'rgba(245, 158, 11, 0.15)', // amber-500 透過
+            fillTriangle: 'rgba(243, 244, 246, 0.8)' // gray-100 透過
+        };
+
+        // 初期化処理
+        function init() {
+            window.addEventListener('resize', resize);
+            resize(); // 初回のサイズ調整と描画
+            
+            // 単位円のイベントリスナー (Pointer Events でマウス・タッチ両対応)
+            unitCanvas.addEventListener('pointerdown', handleUnitPointerDown);
+            window.addEventListener('pointermove', handleUnitPointerMove);
+            window.addEventListener('pointerup', handlePointerUp);
+            
+            // グラフのイベントリスナー
+            graphCanvas.addEventListener('pointerdown', handleGraphPointerDown);
+            window.addEventListener('pointermove', handleGraphPointerMove);
+            
+            updateUI();
+        }
+
+        // リサイズ時のCanvasサイズ調整
+        function resize() {
+            const uc = document.getElementById('unit-container');
+            // 高解像度ディスプレイ対応 (Retina等)
+            const dpr = window.devicePixelRatio || 1;
+            
+            unitCanvas.width = uc.clientWidth * dpr;
+            unitCanvas.height = uc.clientHeight * dpr;
+            unitCtx.scale(dpr, dpr);
+            // 表示サイズはCSSで100%に指定済み
+            
+            const gc = document.getElementById('graph-container');
+            graphCanvas.width = gc.clientWidth * dpr;
+            graphCanvas.height = gc.clientHeight * dpr;
+            graphCtx.scale(dpr, dpr);
+            
+            draw();
+        }
+
+        // ==========================
+        // イベントハンドラー (単位円)
+        // ==========================
+        function handleUnitPointerDown(e) {
+            isDraggingUnit = true;
+            unitCanvas.setPointerCapture(e.pointerId);
+            updateAngleFromUnitXY(e);
+        }
+
+        function handleUnitPointerMove(e) {
+            if (!isDraggingUnit) return;
+            updateAngleFromUnitXY(e);
+        }
+
+        function updateAngleFromUnitXY(e) {
+            const rect = unitCanvas.getBoundingClientRect();
+            // Canvas内の論理座標
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            const uc = document.getElementById('unit-container');
+            const cx = uc.clientWidth / 2;
+            const cy = uc.clientHeight / 2;
+            
+            // 中心からのベクトル (数学的なY軸上向き座標系に合わせる)
+            let dx = x - cx;
+            let dy = cy - y; 
+            
+            if (dx === 0 && dy === 0) return;
+            
+            // 角度計算 (-PI to PI)
+            let newAngle = Math.atan2(dy, dx);
+            // 0 to 2*PI に正規化
+            if (newAngle < 0) newAngle += 2 * Math.PI;
+            
+            angle = snapAngle(newAngle); // スナップ処理を通す
+            updateUI();
+            draw();
+        }
+
+        // ==========================
+        // イベントハンドラー (グラフ)
+        // ==========================
+        function handleGraphPointerDown(e) {
+            isDraggingGraph = true;
+            graphCanvas.setPointerCapture(e.pointerId);
+            updateAngleFromGraphX(e);
+        }
+
+        function handleGraphPointerMove(e) {
+            if (!isDraggingGraph) return;
+            updateAngleFromGraphX(e);
+        }
+
+        function updateAngleFromGraphX(e) {
+            const rect = graphCanvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            
+            const gc = document.getElementById('graph-container');
+            const padding = 40;
+            const plotWidth = gc.clientWidth - padding * 2;
+            
+            // x座標から割合を計算し角度に変換
+            let ratio = (x - padding) / plotWidth;
+            // 0から1の範囲にクランプ
+            ratio = Math.max(0, Math.min(1, ratio));
+            
+            let newAngle = ratio * 2 * Math.PI;
+            angle = snapAngle(newAngle); // スナップ処理を通す
+            updateUI();
+            draw();
+        }
+
+        function handlePointerUp(e) {
+            isDraggingUnit = false;
+            isDraggingGraph = false;
+        }
+
+        // ==========================
+        // UI更新処理
+        // ==========================
+        function formatSign(val) {
+            // -0.000 などを防ぐため、微小値は0にする
+            if (Math.abs(val) < 0.0005) return " 0.000";
+            if (val > 0) return "+" + val.toFixed(3);
+            return val.toFixed(3); // 負の数はマイナスが自動でつく
+        }
+
+        function updateUI() {
+            // 角度表示
+            let deg = (angle * 180 / Math.PI);
+            // 360度の時は0度として表示するか迷うが、グラフ端なので360として表示
+            let displayDeg = Math.round(deg);
+            document.getElementById('val-theta').innerText = displayDeg + "°";
+            document.getElementById('val-rad').innerText = angle.toFixed(2) + " rad";
+            
+            // 値の計算
+            let sinVal = Math.sin(angle);
+            let cosVal = Math.cos(angle);
+            let tanVal = Math.tan(angle);
+            
+            document.getElementById('val-sin').innerText = formatSign(sinVal);
+            document.getElementById('val-cos').innerText = formatSign(cosVal);
+            
+            // tanの無限大処理 (cosがほぼ0のとき)
+            if (Math.abs(cosVal) < 0.001) {
+                document.getElementById('val-tan').innerText = "±∞";
+            } else {
+                if (Math.abs(tanVal) > 100) {
+                    document.getElementById('val-tan').innerText = tanVal > 0 ? "+∞" : "-∞";
+                } else {
+                    document.getElementById('val-tan').innerText = formatSign(tanVal);
+                }
+            }
+
+            // 厳密値 (KaTeX) のレンダリング
+            const exactRadEl = document.getElementById('val-rad-exact');
+            const exactSinEl = document.getElementById('val-sin-exact');
+            const exactCosEl = document.getElementById('val-cos-exact');
+            const exactTanEl = document.getElementById('val-tan-exact');
+
+            if (currentSpecialAngle) {
+                katex.render(currentSpecialAngle.radStr, exactRadEl, {throwOnError: false});
+                katex.render(currentSpecialAngle.sin, exactSinEl, {throwOnError: false});
+                katex.render(currentSpecialAngle.cos, exactCosEl, {throwOnError: false});
+                katex.render(currentSpecialAngle.tan, exactTanEl, {throwOnError: false});
+            } else {
+                // スナップしていない時は空にする
+                exactRadEl.innerText = "";
+                exactSinEl.innerText = "";
+                exactCosEl.innerText = "";
+                exactTanEl.innerText = "";
+            }
+
+            // 学びのポイント: ピタゴラスの定理の計算
+            let sinSq = (sinVal * sinVal).toFixed(3);
+            let cosSq = (cosVal * cosVal).toFixed(3);
+            let sum = (parseFloat(sinSq) + parseFloat(cosSq)).toFixed(3);
+            
+            // 0付近のマイナス符号を防ぐための表示用フォーマット
+            let displaySin = Math.abs(sinVal) < 0.0005 ? "0.000" : (sinVal > 0 ? "+" : "") + sinVal.toFixed(3);
+            let displayCos = Math.abs(cosVal) < 0.0005 ? "0.000" : (cosVal > 0 ? "+" : "") + cosVal.toFixed(3);
+            
+            document.getElementById('pythagoras-calc').innerText = 
+                `(${displaySin})² + (${displayCos})² = ${sinSq} + ${cosSq} = ${sum}`;
+            
+            // 象限ハイライトの更新
+            const quads = [1, 2, 3, 4];
+            quads.forEach(q => {
+                const el = document.getElementById('quad-' + q);
+                el.classList.remove('bg-yellow-100', 'border', 'border-yellow-300', 'shadow-inner');
+                el.classList.add('bg-transparent', 'border-transparent');
+            });
+            
+            let currentQuad = 1;
+            if (displayDeg > 90 && displayDeg <= 180) currentQuad = 2;
+            else if (displayDeg > 180 && displayDeg <= 270) currentQuad = 3;
+            else if (displayDeg > 270 && displayDeg < 360) currentQuad = 4;
+            // 0度, 90度などの境界は適当な象限に含める（ここでは次の象限や1象限）
+            if (displayDeg === 360) currentQuad = 1;
+
+            const activeEl = document.getElementById('quad-' + currentQuad);
+            activeEl.classList.remove('bg-transparent', 'border-transparent');
+            activeEl.classList.add('bg-yellow-100', 'border', 'border-yellow-300', 'shadow-inner');
+        }
+
+        // ==========================
+        // 描画メイン
+        // ==========================
+        function draw() {
+            drawUnitCircle();
+            drawGraph();
+        }
+
+        // 単位円の描画
+        function drawUnitCircle() {
+            const container = document.getElementById('unit-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const cx = w / 2;
+            const cy = h / 2;
+            // 半径（コンテナの最小サイズに応じて余白を確保）
+            const R = Math.min(cx, cy) * 0.65; 
+            
+            unitCtx.clearRect(0, 0, w, h);
+            
+            unitCtx.save();
+            unitCtx.translate(cx, cy);
+            
+            // 数学座標系へ（Y軸上向き）
+            unitCtx.scale(1, -1);
+
+            // 1. グリッドと軸の描画
+            unitCtx.lineWidth = 1;
+            unitCtx.strokeStyle = COLORS.axis;
+            unitCtx.beginPath();
+            unitCtx.moveTo(-w/2, 0); unitCtx.lineTo(w/2, 0); // X軸
+            unitCtx.moveTo(0, -h/2); unitCtx.lineTo(0, h/2); // Y軸
+            unitCtx.stroke();
+            
+            // x=1 の補助線 (tanの可視化用)
+            unitCtx.strokeStyle = COLORS.guide;
+            unitCtx.setLineDash([5, 5]);
+            unitCtx.beginPath();
+            unitCtx.moveTo(R, -h/2); unitCtx.lineTo(R, h/2);
+            unitCtx.stroke();
+            unitCtx.setLineDash([]);
+            
+            // 2. 単位円の描画
+            unitCtx.strokeStyle = COLORS.circle;
+            unitCtx.lineWidth = 2;
+            unitCtx.beginPath();
+            unitCtx.arc(0, 0, R, 0, 2 * Math.PI);
+            unitCtx.stroke();
+            
+            // 現在の点の座標
+            let px = R * Math.cos(angle);
+            let py = R * Math.sin(angle);
+            
+            // 3. 角度の扇形塗りつぶし
+            unitCtx.fillStyle = COLORS.fillAngle;
+            unitCtx.beginPath();
+            unitCtx.moveTo(0, 0);
+            unitCtx.arc(0, 0, R * 0.2, 0, angle);
+            unitCtx.closePath();
+            unitCtx.fill();
+            
+            // 4. 直角三角形の塗りつぶし
+            unitCtx.fillStyle = COLORS.fillTriangle;
+            unitCtx.beginPath();
+            unitCtx.moveTo(0, 0);
+            unitCtx.lineTo(px, 0);
+            unitCtx.lineTo(px, py);
+            unitCtx.closePath();
+            unitCtx.fill();
+
+            // 直角マーク
+            let signX = Math.sign(Math.cos(angle)) || 1;
+            let signY = Math.sign(Math.sin(angle)) || 1;
+            let markSize = 10;
+            if (Math.abs(px) > markSize && Math.abs(py) > markSize) {
+                unitCtx.strokeStyle = COLORS.axis;
+                unitCtx.lineWidth = 1;
+                unitCtx.beginPath();
+                unitCtx.moveTo(px - signX * markSize, 0);
+                unitCtx.lineTo(px - signX * markSize, signY * markSize);
+                unitCtx.lineTo(px, signY * markSize);
+                unitCtx.stroke();
+            }
+
+            // 5. 動径の延長線 (tanとの交点まで)
+            let tanY = R * Math.tan(angle);
+            // cosがほぼ0の場合は描画しない
+            if (Math.abs(Math.cos(angle)) > 0.001) {
+                unitCtx.strokeStyle = '#9ca3af'; // gray-400
+                unitCtx.setLineDash([4, 4]);
+                unitCtx.lineWidth = 1;
+                unitCtx.beginPath();
+                unitCtx.moveTo(0, 0);
+                // 常に x=R (x=1の線) と交差させる
+                unitCtx.lineTo(R, tanY);
+                unitCtx.stroke();
+                unitCtx.setLineDash([]);
+            }
+
+            // 6. 動径 (原点から円上の点Pまで)
+            unitCtx.lineWidth = 2;
+            unitCtx.strokeStyle = '#374151'; // gray-700
+            unitCtx.beginPath();
+            unitCtx.moveTo(0, 0);
+            unitCtx.lineTo(px, py);
+            unitCtx.stroke();
+
+            // 7. 三角関数の長さを示す線
+            // Cos (青線: X軸上)
+            unitCtx.lineWidth = 4;
+            unitCtx.strokeStyle = COLORS.cos;
+            unitCtx.beginPath();
+            unitCtx.moveTo(0, 0);
+            unitCtx.lineTo(px, 0);
+            unitCtx.stroke();
+
+            // Sin (赤線: Y軸平行)
+            unitCtx.lineWidth = 4;
+            unitCtx.strokeStyle = COLORS.sin;
+            unitCtx.beginPath();
+            unitCtx.moveTo(px, 0);
+            unitCtx.lineTo(px, py);
+            unitCtx.stroke();
+
+            // Tan (緑線: x=1 上)
+            if (Math.abs(Math.cos(angle)) > 0.001 && Math.abs(tanY) < h) {
+                unitCtx.lineWidth = 4;
+                unitCtx.strokeStyle = COLORS.tan;
+                unitCtx.beginPath();
+                unitCtx.moveTo(R, 0);
+                unitCtx.lineTo(R, tanY);
+                unitCtx.stroke();
+            }
+
+            // 8. 円上の点P
+            unitCtx.fillStyle = COLORS.point;
+            unitCtx.beginPath();
+            unitCtx.arc(px, py, 7, 0, 2*Math.PI);
+            unitCtx.fill();
+            unitCtx.strokeStyle = '#ffffff';
+            unitCtx.lineWidth = 2;
+            unitCtx.stroke();
+            
+            // 描画状態を戻す（文字描画のため）
+            unitCtx.restore();
+            
+            // 9. 文字の描画 (反転していない座標系で描く)
+            unitCtx.save();
+            unitCtx.translate(cx, cy);
+            unitCtx.font = 'bold 14px sans-serif';
+            unitCtx.fillStyle = COLORS.text;
+            unitCtx.textAlign = 'center';
+            unitCtx.textBaseline = 'middle';
+            
+            // 座標軸のラベル
+            unitCtx.fillText('1', R + 12, 12);
+            unitCtx.fillText('-1', -R - 12, 12);
+            unitCtx.fillText('1', -12, -R - 10);
+            unitCtx.fillText('-1', -15, R + 10);
+            unitCtx.fillText('x', w/2 - 15, 15);
+            unitCtx.fillText('y', -15, -h/2 + 15);
+            
+            // 原点
+            unitCtx.fillText('O', -12, 12);
+
+            unitCtx.restore();
+        }
+
+        // グラフの描画
+        function drawGraph() {
+            const container = document.getElementById('graph-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const padding = 40;
+            const plotW = w - padding * 2;
+            const plotH = h - padding * 2;
+            const cy = h / 2;
+            // 振幅 (y=1 の高さ)
+            const amp = plotH / 2.5; 
+            
+            graphCtx.clearRect(0, 0, w, h);
+            
+            // 1. グリッドと軸
+            graphCtx.strokeStyle = COLORS.axis;
+            graphCtx.lineWidth = 1;
+            
+            // X軸
+            graphCtx.beginPath();
+            graphCtx.moveTo(padding, cy);
+            graphCtx.lineTo(w - padding, cy);
+            graphCtx.stroke();
+            
+            // Y軸 (0ラジアンの線)
+            graphCtx.beginPath();
+            graphCtx.moveTo(padding, padding);
+            graphCtx.lineTo(padding, h - padding);
+            graphCtx.stroke();
+            
+            // 縦のガイドライン (π/2, π, 3π/2, 2π) とラベル
+            graphCtx.fillStyle = COLORS.text;
+            graphCtx.font = '12px sans-serif';
+            graphCtx.textAlign = 'center';
+            graphCtx.textBaseline = 'top';
+            
+            // ラベルの定義 (KaTeXがCanvas内では使えないため文字で表現)
+            const labels = ['0', 'π/2', 'π', '3π/2', '2π'];
+            
+            for(let i=0; i<=4; i++) {
+                let x = padding + (i/4) * plotW;
+                
+                // ガイドライン
+                graphCtx.strokeStyle = COLORS.guide;
+                graphCtx.beginPath();
+                graphCtx.moveTo(x, padding);
+                graphCtx.lineTo(x, h - padding);
+                graphCtx.stroke();
+                
+                // ラベル
+                graphCtx.fillText(labels[i], x, cy + 8);
+            }
+            
+            // y軸のラベルとガイドライン (1, -1)
+            graphCtx.textAlign = 'right';
+            graphCtx.textBaseline = 'middle';
+            graphCtx.fillText('1', padding - 8, cy - amp);
+            graphCtx.fillText('-1', padding - 8, cy + amp);
+            
+            graphCtx.setLineDash([3, 3]);
+            graphCtx.strokeStyle = COLORS.guide;
+            graphCtx.beginPath();
+            graphCtx.moveTo(padding, cy - amp); graphCtx.lineTo(w - padding, cy - amp);
+            graphCtx.moveTo(padding, cy + amp); graphCtx.lineTo(w - padding, cy + amp);
+            graphCtx.stroke();
+            graphCtx.setLineDash([]);
+            
+            // 2. カーブを描画するヘルパー関数
+            function drawCurve(func, color) {
+                graphCtx.strokeStyle = color;
+                graphCtx.lineWidth = 2.5;
+                graphCtx.beginPath();
+                
+                let prevY = null;
+                // 解像度を上げて滑らかに描画
+                const steps = plotW; 
+                
+                for(let i=0; i<=steps; i++) {
+                    let a = (i / steps) * 2 * Math.PI;
+                    let val = func(a);
+                    let y = cy - val * amp;
+                    let x = padding + i;
+                    
+                    // tan の漸近線で線が飛ばないようにする処理
+                    if (prevY !== null && Math.abs(y - prevY) > h/2) {
+                        graphCtx.stroke();
+                        graphCtx.beginPath();
+                        graphCtx.moveTo(x, y);
+                    } else {
+                        if (i === 0) graphCtx.moveTo(x, y);
+                        else graphCtx.lineTo(x, y);
+                    }
+                    prevY = y;
+                }
+                graphCtx.stroke();
+            }
+            
+            // 描画領域をクリップ (tanが上下にはみ出ないように)
+            graphCtx.save();
+            graphCtx.beginPath();
+            graphCtx.rect(padding, 0, plotW, h);
+            graphCtx.clip();
+            
+            // 各グラフの描画
+            drawCurve(Math.sin, COLORS.sin);
+            drawCurve(Math.cos, COLORS.cos);
+            drawCurve(Math.tan, COLORS.tan);
+            
+            graphCtx.restore();
+            
+            // 3. 現在の角度を示す線と点
+            let currentX = padding + (angle / (2 * Math.PI)) * plotW;
+            
+            // 縦線
+            graphCtx.strokeStyle = '#4b5563'; // gray-600
+            graphCtx.lineWidth = 1.5;
+            graphCtx.setLineDash([4, 4]);
+            graphCtx.beginPath();
+            graphCtx.moveTo(currentX, padding);
+            graphCtx.lineTo(currentX, h - padding);
+            graphCtx.stroke();
+            graphCtx.setLineDash([]);
+            
+            // 各グラフ上の点
+            let sY = cy - Math.sin(angle) * amp;
+            let cY = cy - Math.cos(angle) * amp;
+            let tY = cy - Math.tan(angle) * amp;
+            
+            function drawDot(x, y, color) {
+                // 画面外の点は描画しない
+                if (y < 0 || y > h) return; 
+                graphCtx.fillStyle = color;
+                graphCtx.beginPath();
+                graphCtx.arc(x, y, 5, 0, 2*Math.PI);
+                graphCtx.fill();
+                graphCtx.strokeStyle = '#ffffff';
+                graphCtx.lineWidth = 1.5;
+                graphCtx.stroke();
+            }
+            
+            drawDot(currentX, sY, COLORS.sin);
+            drawDot(currentX, cY, COLORS.cos);
+            drawDot(currentX, tY, COLORS.tan);
+        }
+
+        // KaTeXの初期化後にアプリを起動
+        document.addEventListener("DOMContentLoaded", function() {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    {left: "$$", right: "$$", display: true},
+                    {left: "$", right: "$", display: false}
+                ],
+                throwOnError : false
+            });
+            init();
+        });
+
+    </script>
+</body>
+</html>
